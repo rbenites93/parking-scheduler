@@ -5,14 +5,15 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.core.content.edit
 
 internal class Preferences(context: Context) : LocalValues {
     private val prefs: SharedPreferences = context.getSharedPreferences("parking", Context.MODE_PRIVATE)
     override fun read(key: String): String? = prefs.getString(key, null)
     override fun write(values: Map<String, String>) {
-        val editor = prefs.edit()
-        values.forEach { (key, value) -> editor.putString(key, value) }
-        editor.apply()
+        prefs.edit {
+            values.forEach { (key, value) -> putString(key, value) }
+        }
     }
 }
 

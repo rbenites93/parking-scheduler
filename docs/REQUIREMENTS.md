@@ -11,7 +11,7 @@ A consulta exige internet validada pelo Android, serviço de acessibilidade cone
 - **Consulta indeterminada** cobre evidência insuficiente, tela inesperada, ausência de confirmação, lista parcial e timeout.
 - A perda de conectividade, permissão indisponível, cancelamento e sessão explicitamente expirada têm resultados próprios.
 
-Edifícios e horários ficam em SharedPreferences com backup desabilitado. A aplicação não solicita acesso à internet, credenciais ou permissão para descobrir todos os apps. O seletor usa a visibilidade limitada a apps que oferecem atividade de lançamento e exibe candidatos com nome Bookker. Somente o identificador explicitamente confirmado e ainda instalado pode receber ações. O log armazena mensagens fixas e o último resultado real, sem copiar conteúdo do Bookker.
+Edifícios e horários ficam em SharedPreferences com backup desabilitado e exclusão explícita da transferência do Android 12 ou superior. A aplicação não solicita acesso à internet, credenciais ou permissão para descobrir todos os apps. O seletor usa a visibilidade limitada a apps que oferecem atividade de lançamento e exibe candidatos com nome Bookker. Somente o identificador explicitamente confirmado e ainda instalado pode receber ações. O log armazena mensagens fixas e o último resultado real, sem copiar conteúdo do Bookker.
 
 ## Fases futuras
 
