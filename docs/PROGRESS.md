@@ -50,3 +50,9 @@ O usuário relata que o Bookker foi bloqueado pelo Play Protect, que o VirusTota
 - 34 execuções de testes JVM passaram, 19 em Bookker e 15 em Demo, incluindo os 20 testes anteriores e sete casos novos executados nas duas variantes.
 - A compilação Bookker e a geração do APK Demo funcionaram. O lint das duas variantes concluiu sem erros.
 - O APK Demo preserva `br.com.parkingscheduler.demo`, com versão 0.1.5 (código 3) e assinatura debug v2 válida. A compatibilidade de atualização depende do certificado do APK anterior.
+
+## Fase 1.6
+
+O usuário confirmou a instalação física da Demo 0.1.5 no Samsung. Esta fase acrescenta versão e procedência na Ajuda, assinatura release exclusiva da Demo e distribuição manual protegida. O APK Bookker original em revisão continua referenciado pelo SHA-256 registrado na Fase 1.5.
+
+O artifact da Demo 0.1.5 contém apenas o APK. A chave debug do runner não ficou disponível para migração. A integração GitHub respondeu HTTP 403 à consulta da chave pública para Actions Secrets e à criação do ambiente de assinatura. O provisionamento depende de um administrador com acesso a [Settings → Environments](https://github.com/rbenites93/parking-scheduler/settings/environments).

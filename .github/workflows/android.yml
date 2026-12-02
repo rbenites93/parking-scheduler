@@ -7,75 +7,82 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
-  debug:
+  verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - name: Prepare Android SDK
-        run: |
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
-            ( set +o pipefail; yes | "$sdkmanager" --licenses > /dev/null )
-            "$sdkmanager" "platforms;android-35" "build-tools;35.0.0"
-          fi
-          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
-          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
-      - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon testBookkerDebugUnitTest testDemoDebugUnitTest assembleDemoDebug compileBookkerDebugKotlin lintBookkerDebug lintDemoDebug
-      - name: Verify Demo package and signature
-        run: |
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          apk=app/build/outputs/apk/demo/debug/app-demo-debug.apk
-          demo="$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)"
-          for entry in BookkerService BIND_ACCESSIBILITY_SERVICE AccessibilityService ACCESS_NETWORK_STATE 'E: queries'; do
-            if [[ "$demo" == *"$entry"* ]]; then
-              echo "Unexpected capability in Demo manifest: $entry" >&2
-              exit 1
-            fi
-          done
-          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/demo-badging.txt"
-          grep -F "name='br.com.parkingscheduler.demo' versionCode='3'" "$RUNNER_TEMP/demo-badging.txt"
-          "$tools/apksigner" verify --print-certs "$apk"
-          python3 - "$apk" <<'PYVERIFY'
-          import sys
-          import zipfile
+      - uses: ./.github/actions/android-sdk
+      - uses: gradle/actions/setup-gradle@v5
+      - run: date -u '+PARKING_BUILD_UTC=%Y-%m-%dT%H:%M:%SZ' >> "$GITHUB_ENV"
+      - run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
+      - run: ./gradlew --no-daemon testBookkerDebugUnitTest testDemoDebugUnitTest assembleDemoRelease compileBookkerDebugKotlin lintBookkerDebug lintDemoDebug
+      - run: python3 -B scripts/demo_distribution.py inspect --apk app/build/outputs/apk/demo/release/app-demo-release-unsigned.apk
 
-          with zipfile.ZipFile(sys.argv[1]) as apk:
-              assert "res/xml/bookker_service.xml" not in apk.namelist()
-              for name in apk.namelist():
-                  if name.endswith(".dex"):
-                      assert b"Lbr/com/parkingscheduler/BookkerService;" not in apk.read(name)
-          PYVERIFY
-      - name: Compare previous Demo signing certificate
-        env:
-          GH_TOKEN: ${{ github.token }}
+  distribute-demo:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: demo-signing
+    concurrency:
+      group: demo-signing
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      DEMO_SIGNING_CERT_SHA256: ${{ vars.DEMO_SIGNING_CERT_SHA256 }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Check version and trusted certificate
         run: |
-          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          current=app/build/outputs/apk/demo/debug/app-demo-debug.apk
-          previous="$RUNNER_TEMP/previous-demo"
-          if gh run download 46882561760 --repo "$GITHUB_REPOSITORY" --name parking-scheduler-demo-debug --dir "$previous" > /dev/null 2>&1; then
-            current_cert="$("$signer" verify --print-certs "$current" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-            previous_cert="$("$signer" verify --print-certs "$previous/app-demo-debug.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-            [[ -n "$current_cert" && -n "$previous_cert" ]]
-            if [[ "$current_cert" == "$previous_cert" ]]; then
-              result="Demo update signature: MATCH"
-            else
-              result="Demo update signature: DIFFERENT (Android will reject an in-place update)"
-            fi
-          else
-            result="Demo update signature: UNVERIFIED (previous artifact unavailable)"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          python3 -B scripts/demo_distribution.py guard
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: ./.github/actions/android-sdk
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-disabled: true
+      - run: date -u '+PARKING_BUILD_UTC=%Y-%m-%dT%H:%M:%SZ' >> "$GITHUB_ENV"
+      - run: ./gradlew --no-daemon assembleDemoRelease
+      - name: Sign and verify Demo
+        id: sign
+        env:
+          DEMO_KEYSTORE_BASE64: ${{ secrets.DEMO_KEYSTORE_BASE64 }}
+          DEMO_KEYSTORE_PASSWORD: ${{ secrets.DEMO_KEYSTORE_PASSWORD }}
+        run: |
+          version="$(sed -n 's/^versionName=//p' distribution/demo.properties)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          mkdir -p delivery
+          apk="delivery/parking-scheduler-demo-v${version}.apk"
+          scripts/sign-demo.sh app/build/outputs/apk/demo/release/app-demo-release-unsigned.apk "$apk"
+          python3 -B scripts/demo_distribution.py inspect --apk "$apk" --report delivery/build-info.json
+          cat delivery/build-info.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Reserve published version
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          git fetch --tags origin
+          python3 -B scripts/demo_distribution.py guard
+          version_code="$(sed -n 's/^versionCode=//p' distribution/demo.properties)"
+          tag="demo-distribution/$version_code"
+          if ! git show-ref --verify --quiet "refs/tags/$tag"; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              tag -a "$tag" -m "cert-sha256=${DEMO_SIGNING_CERT_SHA256,,}" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
           fi
-          echo "$result" >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice::$result"
       - uses: actions/upload-artifact@v4
         with:
-          name: parking-scheduler-demo-ui-ux-debug
-          path: app/build/outputs/apk/demo/debug/app-demo-debug.apk
+          name: parking-scheduler-demo-v${{ steps.sign.outputs.version }}-${{ github.run_id }}
+          path: |
+            delivery/parking-scheduler-demo-*.apk
+            delivery/build-info.json
           if-no-files-found: error
