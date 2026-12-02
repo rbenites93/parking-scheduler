@@ -1,0 +1,20 @@
+# Requisitos
+
+## Fase 1
+
+O app salva uma lista editável de edifícios, o edifício selecionado, o horário inicial (06h30), o limite (07h00), a ativação inicialmente desligada e o package confirmado. O horário limite deve ser posterior ao inicial no mesmo dia. Os horários e os dias úteis são parâmetros para o agendamento futuro. A consulta manual pode ser iniciada a qualquer hora.
+
+A consulta exige internet validada pelo Android, serviço de acessibilidade conectado e Bookker confirmado no perfil corrente. Usa o calendário local do aparelho e soma 14 dias corridos, inclusive na virada do ano. O Bookker usa a sessão existente. A automação consulta apenas as próprias reservas no filtro de 30 dias.
+
+- **Reserva existente** exige uma data completa reconhecida no mesmo item acessível do tipo Estacionamento.
+- **Reserva não encontrada** exige a mensagem explícita de período vazio, sem informação conflitante, na tela e no período confirmados.
+- **Consulta indeterminada** cobre evidência insuficiente, tela inesperada, ausência de confirmação, lista parcial e timeout.
+- A perda de conectividade, permissão indisponível, cancelamento e sessão explicitamente expirada têm resultados próprios.
+
+Edifícios e horários ficam em SharedPreferences com backup desabilitado e exclusão explícita da transferência do Android 12 ou superior. A aplicação não solicita acesso à internet, credenciais ou permissão para descobrir todos os apps. O seletor usa a visibilidade limitada a apps que oferecem atividade de lançamento e exibe candidatos com nome Bookker. Somente o identificador explicitamente confirmado e ainda instalado pode receber ações. O log armazena mensagens fixas e o último resultado real, sem copiar conteúdo do Bookker.
+
+## Fases futuras
+
+A Fase 2 poderá reutilizar a data alvo, as preferências, a máquina de estados e a consulta para evitar duplicidades. O fluxo deverá selecionar carro, edifício exato e data D+14, manter o veículo cadastrado e validar andar e turno antes de reservar. Após o sucesso, deverá confirmar a reserva em Minhas reservas no período de 30 dias.
+
+A Fase 3 incluirá agendamento em dias úteis, retentativas dentro da janela, notificações, reinicialização, política de bateria e validação de execução em segundo plano.
