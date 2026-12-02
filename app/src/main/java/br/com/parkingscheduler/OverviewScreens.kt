@@ -140,6 +140,15 @@ internal fun ResultHeading(message: ResultMessage) {
 internal fun HelpScreen(demo: Boolean) {
     PageTitle("Ajuda", "Como consultar seu estacionamento.")
     Panel {
+        Text("Sobre o aplicativo", style = MaterialTheme.typography.titleMedium)
+        Text("Parking Scheduler · ${BuildConfig.VERSION_NAME}")
+        Text("Variante · ${if (BuildConfig.FLAVOR == "demo") "Demo" else "Bookker"}")
+        Text("Build · ${BuildConfig.BUILD_COMMIT.take(8)} · código ${BuildConfig.VERSION_CODE}")
+        Text("Compilado em ${BuildConfig.BUILD_DATE_UTC} (UTC)")
+        Text(if (BuildConfig.FLAVOR == "demo") "Consultas simuladas e histórico local."
+            else "Consultas manuais autorizadas no Bookker, simulação e histórico local.")
+    }
+    Panel {
         Text("Como começo?", style = MaterialTheme.typography.titleMedium)
         Text("Cadastre o edifício em Configuração, salve e volte ao Início para executar uma consulta.")
     }

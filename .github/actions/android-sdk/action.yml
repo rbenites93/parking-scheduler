@@ -1,0 +1,14 @@
+name: Prepare Android SDK
+description: Verify or install the project's Android SDK and build-tools
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+          ( set +o pipefail; yes | "$sdkmanager" --licenses > /dev/null )
+          "$sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+        fi
+        test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+        test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"

@@ -4,3 +4,12 @@
 local.properties
 .idea/
 *.iml
+
+# Signing materials are never tracked.
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pkcs12
+*.keystore.b64
+/delivery/
