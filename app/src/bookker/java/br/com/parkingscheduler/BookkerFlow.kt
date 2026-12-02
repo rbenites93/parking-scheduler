@@ -40,3 +40,6 @@ internal fun lookupAction(step: LookupStep, labels: Set<String>): LookupAction {
         ) LookupAction.Read else LookupAction.Wait
     }
 }
+
+internal fun isAuthorizedPackage(requested: String, saved: String?, enabled: Boolean, own: String): Boolean =
+    enabled && requested.isNotBlank() && requested != own && requested == saved

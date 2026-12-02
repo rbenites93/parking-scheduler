@@ -22,3 +22,7 @@
 6. Se houver falha, registre apenas a etapa exibida, o resultado esperado e se o perfil corporativo permite o serviço. Preserve nomes de edifícios, placas, datas de reservas reais, imagens internas e credenciais.
 
 O acesso ao Bookker real e a compatibilidade com perfis corporativos aguardam teste físico. Nenhuma validação em tela bloqueada foi feita.
+
+## Validação do bloqueio no Samsung
+
+O APK debug da Fase 1 foi baixado pelo usuário e bloqueado durante a instalação. A variante Demo separa a validação da interface da validação real do Bookker. Consulte a [análise de permissões, assinatura e distribuição](PLAY_PROTECT.md).

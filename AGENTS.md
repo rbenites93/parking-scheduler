@@ -2,7 +2,7 @@
 
 Use o checkout existente em `/workspace/parking-scheduler` nas tarefas Cloud. Leia `docs/REQUIREMENTS.md` e `docs/PROGRESS.md` antes de alterar a automação.
 
-- Execute `./gradlew testDebugUnitTest assembleDebug` com JDK 17 ou 21 e SDK 35.
+- Execute `./gradlew testBookkerDebugUnitTest testDemoDebugUnitTest assembleDebug` com JDK 17 ou 21 e SDK 35.
 - Mantenha a configuração e o diagnóstico no aparelho. Use dados fictícios nos testes e na documentação.
 - Restrinja ações de acessibilidade ao package confirmado e a telas identificadas. Qualquer tela desconhecida ou consulta inconclusiva deve falhar de forma conservadora.
 - Preserve a consulta da Fase 1. A criação de reservas e o agendamento exigem solicitação explícita.
