@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 internal enum class Tone { SUCCESS, ATTENTION, ERROR, NEUTRAL }
-internal data class ResultMessage(val title: String, val description: String, val tone: Tone)
+internal data class ResultMessage(val title: String, val description: String, val tone: Tone, val detail: String? = null)
 
 internal val dateDisplay: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/uuuu")
 internal val dateTimeDisplay: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/uuuu 'às' HH:mm")
@@ -12,7 +12,7 @@ internal val dateTimeDisplay: DateTimeFormatter = DateTimeFormatter.ofPattern("d
 internal fun Status.message(building: String = "", date: LocalDate? = null): ResultMessage {
     val result = when (this) {
         Status.EXISTING -> ResultMessage("Reserva já existente",
-            "Você já possui uma reserva de estacionamento para esta data. Nenhuma ação adicional é necessária.", Tone.SUCCESS)
+            "Você já possui estacionamento reservado para esta data. Nenhuma ação adicional foi necessária.", Tone.SUCCESS)
         Status.NOT_FOUND -> ResultMessage("Nenhuma reserva encontrada",
             "Não foi identificada uma reserva de estacionamento para a data consultada.", Tone.NEUTRAL)
         Status.INDETERMINATE -> ResultMessage("Não foi possível confirmar a reserva",
@@ -24,33 +24,28 @@ internal fun Status.message(building: String = "", date: LocalDate? = null): Res
         Status.NO_PERMISSION -> ResultMessage("Permissão necessária",
             "A integração com o Bookker depende das permissões autorizadas no dispositivo.", Tone.ATTENTION)
         Status.CANCELLED -> ResultMessage(label, "A execução foi interrompida pelo usuário.", Tone.NEUTRAL)
-        Status.CONFIRMED -> ResultMessage("Reserva confirmada com sucesso",
-            "Edifício: ${building.ifBlank { "Não configurado" }}. Data: ${date?.format(dateDisplay) ?: "Não informada"}.", Tone.SUCCESS)
+        Status.CONFIRMED -> ResultMessage("Reserva confirmada!",
+            "Sua reserva de estacionamento foi confirmada para a data selecionada.",
+            Tone.SUCCESS,
+            date?.let { "Edifício: ${building.ifBlank { "Não configurado" }}. Data: ${it.format(dateDisplay)}." })
         Status.DATE_UNAVAILABLE -> ResultMessage("Data ainda não liberada",
             "A data alvo ainda não está aberta para reservas.", Tone.ATTENTION)
         Status.NO_SPOTS -> ResultMessage("Nenhuma vaga disponível",
             "Nenhuma vaga foi identificada para o edifício e a data consultados.", Tone.ATTENTION)
         Status.CONFIRMATION_FAILED -> ResultMessage(label,
-            "A reserva não pôde ser confirmada na listagem. Confira a data antes de tentar novamente.", Tone.ATTENTION)
+            "A reserva não pôde ser confirmada na listagem. A próxima execução consultará a lista antes de um novo envio.", Tone.ATTENTION)
         Status.DEVICE_LOCKED -> ResultMessage(label, "Desbloqueie o celular para consultar o Bookker.", Tone.ATTENTION)
+        Status.BUILDING_NOT_FOUND -> ResultMessage(label, "Confira o nome exato do edifício nas configurações.", Tone.ATTENTION)
+        Status.INVALID_ALLOCATION -> ResultMessage(label, "O andar ou turno exibido não está entre as opções do edifício.", Tone.ERROR)
+        Status.VEHICLE_UNAVAILABLE -> ResultMessage(label, "A simulação exige um carro já cadastrado.", Tone.ATTENTION)
+        Status.TEMPORARY_FAILURE -> ResultMessage(label, "A consulta foi interrompida. Você pode iniciar uma nova execução.", Tone.ATTENTION)
+        Status.DATE_MISMATCH -> ResultMessage(label, "A data exibida não corresponde a D+14. Confira o calendário.", Tone.ERROR)
+        Status.BUILDING_MISMATCH -> ResultMessage(label, "O edifício exibido não corresponde ao escolhido. Confira a configuração.", Tone.ERROR)
+        Status.DATE_DISABLED -> ResultMessage(label, "O calendário desabilitou a data alvo.", Tone.ATTENTION)
+        Status.DATA_MISMATCH -> ResultMessage(label, "Os dados revisados divergiram da seleção. Confira o veículo, andar e turno.", Tone.ERROR)
+        Status.UNKNOWN_STATE -> ResultMessage(label, "A execução parou porque a tela ou o retorno foi inesperado.", Tone.ATTENTION)
         Status.ERROR -> ResultMessage("Não foi possível concluir", "Confira os detalhes da execução antes de tentar novamente.", Tone.ERROR)
         else -> ResultMessage(label, "", Tone.NEUTRAL)
     }
     return result
-}
-
-private val query = listOf(Status.CHECKING_INTERNET, Status.OPENING, Status.QUERYING)
-private val booking = query + listOf(Status.SELECTING_BUILDING, Status.SELECTING_DATE, Status.BOOKING, Status.VERIFYING)
-
-internal enum class DemoScenario(val result: Status, val states: List<Status>, val future: Boolean = false) {
-    EXISTING(Status.EXISTING, query + Status.EXISTING),
-    NOT_FOUND(Status.NOT_FOUND, query + Status.NOT_FOUND),
-    INDETERMINATE(Status.INDETERMINATE, query + Status.INDETERMINATE),
-    OFFLINE(Status.OFFLINE, listOf(Status.CHECKING_INTERNET, Status.OFFLINE)),
-    CANCELLED(Status.CANCELLED, query + Status.CANCELLED),
-    CONFIRMED(Status.CONFIRMED, booking + Status.CONFIRMED, true),
-    DATE_UNAVAILABLE(Status.DATE_UNAVAILABLE, booking.take(5) + Status.DATE_UNAVAILABLE, true),
-    NO_SPOTS(Status.NO_SPOTS, booking.take(4) + Status.NO_SPOTS, true),
-    CONFIRMATION_FAILED(Status.CONFIRMATION_FAILED, booking + Status.CONFIRMATION_FAILED, true),
-    DEVICE_LOCKED(Status.DEVICE_LOCKED, listOf(Status.CHECKING_INTERNET, Status.DEVICE_LOCKED));
 }

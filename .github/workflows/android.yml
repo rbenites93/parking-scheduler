@@ -24,6 +24,20 @@ jobs:
       - run: ./gradlew --no-daemon testBookkerDebugUnitTest testDemoDebugUnitTest assembleDemoRelease compileBookkerDebugKotlin lintBookkerDebug lintDemoDebug
       - run: python3 -B scripts/demo_distribution.py inspect --apk app/build/outputs/apk/demo/release/app-demo-release-unsigned.apk
 
+      - name: Build isolated Demo development APK
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          ./gradlew --no-daemon assembleDemoDev
+          apk=app/build/outputs/apk/demo/dev/app-demo-dev.apk
+          python3 -B scripts/demo_distribution.py inspect --development --apk "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          name: parking-scheduler-demo-phase-2a-development
+          path: app/build/outputs/apk/demo/dev/app-demo-dev.apk
+          if-no-files-found: error
+
   distribute-demo:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: verify

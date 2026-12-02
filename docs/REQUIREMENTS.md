@@ -25,8 +25,25 @@ Os cenários Demo funcionam sem interagir com Bookker. A confirmação, a indisp
 
 A Demo 0.1.6 conserva ID, preferências e histórico. A Ajuda exibe versão, variante, commit e data UTC. A distribuição requer o workflow manual em `main` após aprovação dos testes e lint, uma chave Demo estável separada da integração Bookker e um certificado previamente fixado. O catálogo de tags bloqueia regressão de código. O artifact contém o APK e um relatório de SHA-256 e procedência. Releases públicas precisam de autorização própria.
 
+## Fase 2A
+
+`ReservationEngine` orquestra estados sequenciais usando `ReservationPort`, sem APIs Android, rede ou chamadas ao Bookker. Cada retorno do port deve representar evidência observada. `SimulatedBookker` implementa o contrato com telas, registros e ofertas fictícias. `Execution` serializa a execução, apresenta o progresso e persiste resultados no histórico existente de até 30 entradas. O histórico identifica os resultados simulados.
+
+- O motor calcula D+14 em dias corridos no fuso `America/Sao_Paulo`. Navega por `YearMonth` e valida o dia exato na seleção, no salvamento e na revisão.
+- A consulta inicial exige a lista completa de Minhas reservas em Próximos 30 dias. Somente estacionamento na data alvo impede duplicidade. Sala e posição não contam como estacionamento.
+- O carro cadastrado é mantido. Edifício, andar e turno precisam corresponder à seleção e à oferta. Qualquer discrepância interrompe o envio.
+- Antes de enviar, o journal registra a data. Uma confirmação incerta ou um cancelamento após o envio exigem uma nova consulta completa. Se houver estacionamento, a próxima execução encerra sem enviar. Só uma ausência comprovada permite outra tentativa.
+- A mensagem de sucesso é informativa. O resultado confirmado exige uma segunda navegação a Minhas reservas, com evidência de estacionamento no edifício e na data exatos.
+- `ReservationResult` distingue sucesso, existente, temporário, data não liberada, definitivo, intervenção humana e indeterminado. A Fase 2A não executa retentativas automaticamente.
+
+### Cenários da Demo
+
+Reserva criada e validada, reserva já existente, nenhuma vaga, data não liberada, sem conexão, sessão expirada, edifício ausente, andar inválido, veículo indisponível, consulta indeterminada, sucesso sem registro final, falha temporária, cancelamento, divergência de data e divergência de edifício. Há também cenários de data desabilitada, permissão indisponível e dispositivo bloqueado. Ao repetir o mesmo cenário no mesmo edifício e dia com o simulador em memória, um estacionamento criado permanece visível para testar a prevenção de duplicidade. Trocar o cenário inicia uma fixture independente.
+
+Uma integração futura deve provar cada tela e a completude da listagem, persistir a tentativa antes da ação, delimitar o journal à conta e garantir cancelamento e verificação final. O adaptador real e suas permissões seguem fora da Fase 2A. Usar a API exige autorização corporativa e validação física.
+
 ## Fases futuras
 
-A Fase 2 poderá reutilizar a data alvo, as preferências, a máquina de estados e a consulta para evitar duplicidades. O fluxo deverá selecionar carro, edifício exato e data D+14, manter o veículo cadastrado e validar andar e turno antes de reservar. Após o sucesso, deverá confirmar a reserva em Minhas reservas no período de 30 dias.
+A integração real poderá reutilizar o motor da Fase 2A mediante um adapter autorizado e validado. A consulta real atual continua com o escopo da Fase 1.
 
 A Fase 3 incluirá agendamento em dias úteis, retentativas dentro da janela, notificações, reinicialização, política de bateria e validação de execução em segundo plano.

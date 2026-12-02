@@ -13,7 +13,6 @@ import kotlinx.coroutines.delay
 internal fun ExecutionDetails(
     entry: HistoryEntry,
     run: Run?,
-    scenario: DemoScenario?,
     onCopy: () -> Unit,
     onHome: () -> Unit,
     onCancel: () -> Unit,
@@ -28,15 +27,23 @@ internal fun ExecutionDetails(
     }
     Panel {
         Text(modeLabel(entry.demo), style = MaterialTheme.typography.labelLarge)
-        if (entry.demo && (scenario?.future == true || entry.status in futureResults)) {
-            Text("Simulação de funcionalidade de fase futura.")
-        }
+        if (entry.demo) Text("Ambiente simulado · nenhuma reserva real")
         if (finished) {
             ResultHeading(entry.result)
             Text(entry.result.description)
+            entry.result.detail?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
         } else {
-            Text(entry.status.label, style = MaterialTheme.typography.headlineSmall)
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(run?.reservationStage?.label ?: entry.status.label, style = MaterialTheme.typography.headlineSmall)
+            if (entry.demo) {
+                val completed = entry.steps.count { it in reservationLabels }
+                LinearProgressIndicator(
+                    progress = { (completed.toFloat() / standardReservationStages.size).coerceAtMost(1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("$completed etapas concluídas")
+            } else {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
         }
     }
     Panel {
@@ -46,6 +53,7 @@ internal fun ExecutionDetails(
         val duration = entry.durationMillis ?: elapsed.takeIf { !finished }
         duration?.let { Text("Duração · ${durationText(it)}") }
     }
+    if (!finished) OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancelar execução") }
     Panel {
         Text("Linha do tempo", style = MaterialTheme.typography.titleLarge)
         entry.steps.forEachIndexed { index, step ->
@@ -60,29 +68,49 @@ internal fun ExecutionDetails(
                     Tone.NEUTRAL -> R.drawable.ic_history to Slate
                 }
                 TimelineStep(step, "Resultado", icon, color)
-            } else {
+            } else if (!entry.demo) {
                 TimelineStep(step, "Em andamento", R.drawable.ic_history, Blue)
+            } else {
+                TimelineStep(step, "Concluída", R.drawable.ic_check, Green)
             }
         }
-        if (!finished && run != null) {
-            val planned = scenario?.states ?: realStages
-            val currentIndex = planned.indexOf(run.status)
-            planned.drop(currentIndex + 1).filterNot { it.terminal }.forEach { status ->
-                val label = if (entry.demo && status == Status.OPENING) "Abertura simulada do Bookker" else status.label
-                TimelineStep(label, "Pendente", R.drawable.ic_pending, Slate)
+        if (entry.demo && (run != null || entry.steps.any { it in reservationLabels })) {
+            val visiblePlan = standardReservationStages.map {
+                when {
+                    it == ReservationStage.CHECK && (run?.reservationStage == ReservationStage.RECONCILE ||
+                        ReservationStage.RECONCILE.label in entry.steps) -> ReservationStage.RECONCILE
+                    it == ReservationStage.ACKNOWLEDGEMENT && (run?.reservationStage == ReservationStage.ACKNOWLEDGEMENT_MISSING ||
+                        ReservationStage.ACKNOWLEDGEMENT_MISSING.label in entry.steps) -> ReservationStage.ACKNOWLEDGEMENT_MISSING
+                    else -> it
+                }
+            }
+            visiblePlan.filter { it.label !in entry.steps }.forEach { stage ->
+                val active = !finished && stage == run?.reservationStage
+                val state = when {
+                    active -> "Em andamento"
+                    finished -> "Não executada ou não concluída"
+                    else -> "Pendente"
+                }
+                TimelineStep(stage.label, state, if (active) R.drawable.ic_history else R.drawable.ic_pending,
+                    if (active) Blue else Slate)
+            }
+        } else if (!finished && run != null) {
+            realStages.drop(realStages.indexOf(run.status) + 1).forEach { status ->
+                TimelineStep(status.label, "Pendente", R.drawable.ic_pending, Slate)
             }
         }
     }
     if (finished) {
         FullButton("Voltar para o início", onClick = onHome)
         OutlinedButton(onClick = onCopy, modifier = Modifier.fillMaxWidth()) { Text("Copiar resumo da execução") }
-    } else {
-        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancelar execução") }
     }
 }
 
 private val realStages = listOf(Status.CHECKING_INTERNET, Status.OPENING, Status.QUERYING)
-private val futureResults = setOf(Status.CONFIRMED, Status.DATE_UNAVAILABLE, Status.NO_SPOTS, Status.CONFIRMATION_FAILED)
+private val reservationLabels = ReservationStage.entries.map { it.label }.toSet()
+private val standardReservationStages = ReservationStage.entries.filter {
+    it !in setOf(ReservationStage.RECONCILE, ReservationStage.ACKNOWLEDGEMENT_MISSING)
+}
 
 @Composable
 private fun TimelineStep(label: String, state: String, icon: Int, color: Color) {

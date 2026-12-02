@@ -38,6 +38,13 @@ android {
             versionName = demoVersion.getProperty("versionName")
         }
     }
+    buildTypes {
+        create("dev") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".dev"
+            matchingFallbacks += "debug"
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -45,6 +52,11 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+androidComponents {
+    beforeVariants(selector().withBuildType("dev")) { variant ->
+        variant.enable = variant.productFlavors.any { it.second == "demo" }
     }
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }

@@ -46,8 +46,8 @@ internal fun Dashboard(
         }
     }
     if (demo) Panel {
-        MenuChoice("Cenário de demonstração", scenarioTitle(scenario), DemoScenario.entries, ::scenarioTitle, onScenario)
-        if (scenario.future) Text("Simulação de uma funcionalidade de fase futura.")
+        MenuChoice("Cenário de demonstração", scenario.title, DemoScenario.entries, { it.title }, onScenario)
+        Text("O cenário altera as respostas do simulador durante a execução.")
     }
 
     FullButton(if (running) "Ver andamento" else "Executar agora", enabled = running || demo || config.enabled,
@@ -82,11 +82,6 @@ internal fun Dashboard(
             Text(legacy ?: "Nenhuma execução registrada neste modo.")
         }
     }
-}
-
-private fun scenarioTitle(scenario: DemoScenario): String {
-    val title = scenario.result.message().title
-    return if (scenario.future) "$title · fase futura" else title
 }
 
 internal fun modeLabel(demo: Boolean) = if (demo) "Demo · simulado" else "Consulta real"
@@ -142,10 +137,10 @@ internal fun HelpScreen(demo: Boolean) {
     Panel {
         Text("Sobre o aplicativo", style = MaterialTheme.typography.titleMedium)
         Text("Parking Scheduler · ${BuildConfig.VERSION_NAME}")
-        Text("Variante · ${if (BuildConfig.FLAVOR == "demo") "Demo" else "Bookker"}")
+        Text("Variante · ${if (BuildConfig.BUILD_TYPE == "dev") "Demo · desenvolvimento" else if (BuildConfig.FLAVOR == "demo") "Demo" else "Bookker"}")
         Text("Build · ${BuildConfig.BUILD_COMMIT.take(8)} · código ${BuildConfig.VERSION_CODE}")
         Text("Compilado em ${BuildConfig.BUILD_DATE_UTC} (UTC)")
-        Text(if (BuildConfig.FLAVOR == "demo") "Consultas simuladas e histórico local."
+        Text(if (BuildConfig.FLAVOR == "demo") "Reserva em ambiente simulado e histórico local."
             else "Consultas manuais autorizadas no Bookker, simulação e histórico local.")
     }
     Panel {

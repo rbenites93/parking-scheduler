@@ -10,3 +10,5 @@ Use o checkout existente em `/workspace/parking-scheduler` nas tarefas Cloud. Le
 
 - Distribua apenas a Demo via workflow manual de `main` com o ambiente `demo-signing`. Preserve as tags de distribuição, o certificado da Demo, as chaves de preferências, os IDs Android e o APK Bookker em revisão.
 - A cada versão distribuída, incremente o código em `distribution/demo.properties` e siga `docs/DISTRIBUTION.md`. Execute também `python3 -B -m unittest discover -s scripts -p 'test_*.py'`.
+- Na Fase 2A, conecte o motor de reserva somente a fixtures Demo. Preserve as proteções e a consulta real existente. Uma evolução autorizada deve implementar o contrato `ReservationPort` e reaproveitar as verificações do motor.
+- O APK Dev só serve para validação simulada no PR. Gere-o com `assembleDemoDev` e verifique o ID `br.com.parkingscheduler.demo.dev`. A publicação permanente continua no workflow protegido.

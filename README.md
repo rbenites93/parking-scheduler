@@ -34,3 +34,11 @@ O APK Demo sem assinatura fica em `app/build/outputs/apk/demo/release/app-demo-r
 - [Progresso e roteiro de validação](docs/PROGRESS.md)
 
 - [Análise do Play Protect e distribuição](docs/PLAY_PROTECT.md)
+
+## Fase 2A · motor de reserva simulado
+
+A Demo calcula D+14 no horário de São Paulo. Cadastre um edifício fictício e selecione um cenário no Início. A execução percorre a consulta inicial, o formulário, o calendário e a consulta final. Uma mensagem de sucesso só vira confirmação quando a listagem completa contém estacionamento para a data e o edifício esperados.
+
+A CI do PR pode publicar `parking-scheduler-demo-phase-2a-development`. Extraia `app-demo-dev.apk` e abra **Parking Scheduler Demo Dev** com o Play Protect ativo. O ID `br.com.parkingscheduler.demo.dev` permite instalar ao lado da Demo anterior. Os dados da Dev são separados e sua assinatura debug pode variar entre execuções da CI. O canal permanente continua separado.
+
+Veja o [modelo do motor e os cenários](docs/REQUIREMENTS.md#fase-2a) e o [roteiro de validação](docs/PROGRESS.md#fase-2a).
