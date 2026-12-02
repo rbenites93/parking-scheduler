@@ -1,0 +1,24 @@
+# Progresso
+
+## Fase 1
+
+- Aplicativo Kotlin e Compose Material 3. `MainActivity` apresenta a configuração e o acompanhamento. `Device` adapta SharedPreferences, conectividade e descoberta do Bookker.
+- `Execution` controla o ciclo de vida de uma consulta e descarta atualizações de execuções canceladas ou anteriores. `BookkerFlow` define as ações de navegação conhecidas e `BookkerService` as aplica exclusivamente à janela do package autorizado.
+- O modo demonstração permite simular reserva encontrada, período vazio ou consulta indeterminada. O resultado simulado não substitui o histórico real.
+- Testes JVM de domínio e persistência via adaptador em memória em `DomainTest`. Telas fictícias em `BookkerSimulationTest`. A integração com SharedPreferences e as árvores reais de acessibilidade fazem parte do roteiro no dispositivo.
+
+## Verificação no Cloud
+
+- `./gradlew --no-daemon testDebugUnitTest assembleDebug` concluído com JDK 17, SDK 35 e Gradle 8.11.1.
+- 11 testes passaram: 8 de domínio e 3 de simulação. A assinatura do APK debug foi verificada com `apksigner`.
+
+## Validação no celular
+
+1. Instale o APK da revisão e confira que a consulta real começa desativada. Simule as três respostas e cancele uma execução enquanto a barra de progresso está visível.
+2. Adicione dois edifícios fictícios, salve e reabra o aplicativo. Confira horários, seleção e lista. Tente salvar com limite igual ou anterior ao horário inicial.
+3. Se autorizado, confirme o nome e o package do Bookker oficial no seletor. Execute com acessibilidade desligada e, em outro teste, sem conectividade. Confira os estados correspondentes sem abertura do Bookker.
+4. Com internet, sessão aberta e acessibilidade concedida, execute a consulta com o celular desbloqueado. Observe se navega por **Reservas → Minhas reservas → Próximos 30 dias**. O seletor pode permanecer indeterminado se o Bookker não fornecer o estado selecionado à acessibilidade.
+5. Confira a data D+14 e compare o resultado com a lista real. Teste, quando os dados existentes permitirem, período vazio, estacionamento na data alvo e outros recursos. Não crie uma reserva apenas para testar a Fase 1.
+6. Se houver falha, registre apenas a etapa exibida, o resultado esperado e se o perfil corporativo permite o serviço. Preserve nomes de edifícios, placas, datas de reservas reais, imagens internas e credenciais.
+
+O acesso ao Bookker real e a compatibilidade com perfis corporativos aguardam teste físico. Nenhuma validação em tela bloqueada foi feita.

@@ -1,0 +1,3 @@
+<resources>
+    <string name="service_description">Consulta suas reservas de estacionamento no Bookker durante uma execução manual. A consulta usa a sessão que já está aberta no aplicativo autorizado.</string>
+</resources>
