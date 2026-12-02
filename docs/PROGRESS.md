@@ -30,3 +30,23 @@ O APK debug da Fase 1 foi baixado pelo usuário e bloqueado durante a instalaç�
 - Build Cloud das duas variantes concluído, com lint e 20 testes aprovados (12 na Bookker e 8 na Demo).
 - A assinatura debug v2 e o target SDK 35 foram conferidos nos APKs locais. O manifesto e o DEX da Demo foram verificados sem o serviço. O primeiro [build de CI com as duas variantes](https://github.com/rbenites93/parking-scheduler/actions/runs/46882561760) publicou os artefatos.
 - `bundleBookkerRelease` gerou um AAB sem assinatura. A submissão ao Play Console e a instalação da Demo no Samsung ainda não foram realizadas.
+
+## Fase 1.5
+
+A validação anterior informada pelo usuário confirmou instalação e abertura da Demo no Samsung, configuração e persistência do edifício, D+14, execução simulada e resultado de reserva existente. A versão 0.1.5 ainda precisa de validação no dispositivo.
+
+O usuário relata que o Bookker foi bloqueado pelo Play Protect, que o VirusTotal não retornou detecções em 02/12/2026 e que o APK foi submetido à revisão oficial. O SHA-256 informado é `457cf4284a3fe6d2097c378755360c58deb439c5b65710e40702c190fe19cdd4`. O artefato submetido fica preservado. A CI da Fase 1.5 gera apenas o APK Demo e compila o código da variante Bookker para verificação de compatibilidade.
+
+### Roteiro da Demo 0.1.5
+
+1. Confira a assinatura no resumo do Actions antes de atualizar. Se incompatível, preserve a versão instalada e teste em outro dispositivo disponível.
+2. Passe ou pule a introdução e reabra o aplicativo para verificar que ela aparece uma só vez.
+3. Confira edifício e horários existentes após uma atualização aceita. Adicione dois edifícios fictícios, confira a confirmação da remoção e teste um horário limite inválido.
+4. Execute os cenários Demo, incluindo confirmação futura, sem conexão simulada e cancelamento manual. Confira o D+14, as etapas realizadas, o resultado e a cópia do resumo.
+5. Reabra o app, confira a ordem e os detalhes do histórico, teste o diálogo de limpeza e confira a interface com fonte ampliada.
+
+### Verificação no Cloud
+
+- 34 execuções de testes JVM passaram, 19 em Bookker e 15 em Demo, incluindo os 20 testes anteriores e sete casos novos executados nas duas variantes.
+- A compilação Bookker e a geração do APK Demo funcionaram. O lint das duas variantes concluiu sem erros.
+- O APK Demo preserva `br.com.parkingscheduler.demo`, com versão 0.1.5 (código 3) e assinatura debug v2 válida. A compatibilidade de atualização depende do certificado do APK anterior.

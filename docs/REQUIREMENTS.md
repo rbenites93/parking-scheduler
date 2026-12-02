@@ -13,6 +13,14 @@ A consulta exige internet validada pelo Android, serviço de acessibilidade cone
 
 Edifícios e horários ficam em SharedPreferences com backup desabilitado e exclusão explícita da transferência do Android 12 ou superior. A aplicação não solicita acesso à internet, credenciais ou permissão para descobrir todos os apps. O seletor usa a visibilidade limitada a apps que oferecem atividade de lançamento e exibe candidatos com nome Bookker. Somente o identificador explicitamente confirmado e ainda instalado pode receber ações. O log armazena mensagens fixas e o último resultado real, sem copiar conteúdo do Bookker.
 
+## Fase 1.5
+
+A navegação inferior oferece Início, Histórico, Configuração e Ajuda. O painel exibe D+14, preferências salvas, modo atual e última execução. O acompanhamento mostra apenas as etapas alcançadas como concluídas, permite cancelamento e oferece cópia local do resumo. O agendamento continua indisponível.
+
+O histórico compartilha a infraestrutura de SharedPreferences. Registra apenas execuções finalizadas, com até 30 entradas por instalação, ordenadas por horário de início. O tipo Demo ou real identifica cada registro. A duração usa relógio monotônico e a limpeza exige confirmação. A atualização com assinatura compatível mantém os valores de configuração da Demo anterior.
+
+Os cenários Demo funcionam sem interagir com Bookker. A confirmação, a indisponibilidade de data ou vagas e a falha na confirmação são identificadas como simulações de fases futuras. A variante Bookker mantém a consulta da Fase 1 e suas permissões e controles de segurança.
+
 ## Fases futuras
 
 A Fase 2 poderá reutilizar a data alvo, as preferências, a máquina de estados e a consulta para evitar duplicidades. O fluxo deverá selecionar carro, edifício exato e data D+14, manter o veículo cadastrado e validar andar e turno antes de reservar. Após o sucesso, deverá confirmar a reserva em Minhas reservas no período de 30 dias.

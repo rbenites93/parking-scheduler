@@ -1,73 +1,54 @@
 package br.com.parkingscheduler
 
-import android.app.TimePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ClipDescription
+import android.os.PersistableBundle
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.lifecycleScope
 import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val dateDisplay = DateTimeFormatter.ofPattern("dd/MM/uuuu")
-private val dateTimeDisplay = DateTimeFormatter.ofPattern("dd/MM/uuuu 'às' HH:mm")
 private val demoScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-private val orange = Color(0xFFAD4500)
+internal enum class Area(val title: String, val icon: Int) {
+    HOME("Início", R.drawable.ic_home), HISTORY("Histórico", R.drawable.ic_history),
+    CONFIG("Configuração", R.drawable.ic_settings), HELP("Ajuda", R.drawable.ic_help),
+}
 
 class MainActivity : ComponentActivity() {
     private lateinit var values: Preferences
     private lateinit var store: ConfigStore
+    private val parkingApp get() = application as ParkingApplication
     private var online by mutableStateOf(false)
     private var permitted by mutableStateOf(false)
     private var candidates by mutableStateOf(emptyList<BookkerApp>())
-    private var last by mutableStateOf("Nenhuma consulta registrada")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        values = Preferences(this)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.WHITE),
+        )
+        values = Preferences(applicationContext)
         store = ConfigStore(values)
-        last = values.read("last") ?: last
-        lifecycleScope.launch {
-            execution.state.collect { run ->
-                if (run != null && run.status.terminal && !run.demo) {
-                    last = "${run.at.format(dateTimeDisplay)} · ${run.status.label}"
-                    values.write(mapOf("last" to last))
-                }
-            }
-        }
-        setContent {
-            MaterialTheme(colorScheme = lightColorScheme(
-                primary = orange,
-                primaryContainer = Color(0xFFFFDBC6),
-                onPrimaryContainer = Color(0xFF3C1900),
-                surface = Color(0xFFFFF9F5),
-            )) {
-                ParkingScreen()
-            }
-        }
+        setContent { ParkingTheme { ParkingScreen() } }
     }
 
     override fun onResume() {
@@ -81,190 +62,169 @@ class MainActivity : ComponentActivity() {
         candidates = bookkerApps(this)
     }
 
-    private fun runNow(config: Config, demo: Boolean, demoResult: Status) {
+    private fun runNow(config: Config, demo: Boolean, scenario: DemoScenario) {
         val simulation = demo || !BookkerIntegration.available
         val run = execution.start(config, LocalDateTime.now(), simulation) ?: return
-        execution.update(run.id, Status.CHECKING_INTERNET)
         if (simulation) {
             demoScope.launch {
-                delay(550)
-                if (!execution.update(run.id, Status.OPENING, "Abertura simulada")) return@launch
-                delay(550)
-                if (!execution.update(run.id, Status.QUERYING, "Consulta simulada · próximos 30 dias")) return@launch
-                delay(850)
-                execution.update(run.id, demoResult)
+                repeat(scenario.states.size) {
+                    delay(if (it == 0) 400 else 800)
+                    if (!execution.advanceSimulation(run.id, scenario)) return@launch
+                }
             }
-            return
+        } else {
+            execution.update(run.id, Status.CHECKING_INTERNET)
+            BookkerIntegration.start(this, run)
         }
-        BookkerIntegration.start(this, run)
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun ParkingScreen() {
-        var config by remember { mutableStateOf(store.load()) }
-        var saved by remember { mutableStateOf(config) }
+        var saved by remember { mutableStateOf(store.load()) }
+        var config by remember { mutableStateOf(saved) }
+        var area by rememberSaveable { mutableStateOf(Area.HOME) }
         var following by rememberSaveable { mutableStateOf(false) }
+        var onboarding by rememberSaveable { mutableStateOf(values.read("onboarding_seen") != "true") }
         var useDemo by rememberSaveable { mutableStateOf(false) }
-        val demo = useDemo || !BookkerIntegration.available
-        var demoResult by rememberSaveable { mutableStateOf(Status.EXISTING) }
-        var note by remember { mutableStateOf("") }
+        var scenario by rememberSaveable { mutableStateOf(DemoScenario.EXISTING) }
+        var activeScenario by rememberSaveable { mutableStateOf(DemoScenario.EXISTING) }
+        var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
+        var clearHistory by rememberSaveable { mutableStateOf(false) }
+        val history by parkingApp.history.collectAsState()
+        val selectedEntry = history.firstOrNull { it.key == selectedKey }
         val run by execution.state.collectAsState()
-        val running = run?.status?.terminal == false
-        BackHandler(following) { following = false }
+        val activeRun = run
+        val running = activeRun?.status?.terminal == false
+        val demo = useDemo || !BookkerIntegration.available
+        val snackbars = remember { SnackbarHostState() }
+        val scope = rememberCoroutineScope()
+        var today by remember { mutableStateOf(java.time.LocalDate.now()) }
 
-        Scaffold(topBar = {
-            TopAppBar(
-                title = { Text(if (following) "Acompanhamento" else if (BookkerIntegration.available) "Parking Scheduler" else "Parking Scheduler Demo") },
-                navigationIcon = {
-                    if (following) TextButton(onClick = { following = false }) { Text("Voltar") }
-                },
-            )
-        }) { padding ->
-            Column(
-                Modifier.padding(padding).verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                val current = run
-                if (following && current != null) {
-                    Tracking(current)
-                } else {
-                    Card {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Consulta de estacionamento", style = MaterialTheme.typography.titleLarge)
-                            Text(if (BookkerIntegration.available) "Fase 1 · consulta manual no Bookker" else "Demonstração · consultas simuladas")
-                            Text("A criação de reservas e o agendamento automático estarão disponíveis em fases futuras.")
-                            if (BookkerIntegration.available) Text("Consulta real ${if (saved.enabled) "ativada" else "desativada"}")
-                        }
-                    }
+        LaunchedEffect(Unit) {
+            while (true) {
+                today = java.time.LocalDate.now()
+                delay(15_000)
+            }
+        }
 
-                    Text("Configuração", style = MaterialTheme.typography.titleLarge)
-                    Choice("Edifício", config.building.ifBlank { "Nenhum edifício selecionado" },
-                        config.buildings, { it }) { config = config.copy(building = it) }
-                    var newBuilding by rememberSaveable { mutableStateOf("") }
-                    OutlinedTextField(
-                        value = newBuilding,
-                        onValueChange = { newBuilding = it },
-                        label = { Text("Nome exato do edifício") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
-                            val changed = config.addBuilding(newBuilding)
-                            note = if (changed == config) "Informe um nome novo para o edifício." else ""
-                            if (changed != config) newBuilding = ""
-                            config = changed
-                        }, enabled = newBuilding.isNotBlank()) { Text("Adicionar") }
-                        TextButton(onClick = { config = config.removeBuilding(config.building) },
-                            enabled = config.building.isNotBlank()) { Text("Remover selecionado") }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TimeButton("Inicial", config.start) { config = config.copy(start = it) }
-                        TimeButton("Limite", config.end) { config = config.copy(end = it) }
-                    }
-                    Text("Segunda a sexta-feira · antecedência fixa de 14 dias")
-                    if (BookkerIntegration.available) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            Text("Ativar consulta real", Modifier.weight(1f))
-                            Switch(checked = config.enabled, onCheckedChange = { config = config.copy(enabled = it) })
-                        }
+        fun toast(text: String) {
+            scope.launch { snackbars.showSnackbar(text) }
+        }
+        fun closeOnboarding() {
+            values.write(mapOf("onboarding_seen" to "true"))
+            onboarding = false
+        }
+        fun leaveDetails() {
+            following = false
+            selectedKey = null
+        }
 
-                        Text("Bookker e permissões", style = MaterialTheme.typography.titleMedium)
-                        Text("Durante a consulta manual, o serviço lê a tela e toca apenas nos controles de consulta do Bookker que você confirmar. As informações da tela ficam no aparelho. Para autorizar, escolha o app e salve com a consulta real ativada.")
-                        Choice("Aplicativo Bookker", config.bookker.ifBlank { "Confirmar aplicativo instalado" },
-                            candidates, { "${it.label} · ${it.packageName}" }) { config = config.copy(bookker = it.packageName) }
-                        if (candidates.isEmpty()) Text("Nenhum aplicativo com nome Bookker está visível neste perfil Android.")
-                        Text(if (online) "Internet disponível" else "Internet indisponível")
-                        Text(if (permitted) "Serviço de acessibilidade conectado" else "Serviço de acessibilidade indisponível")
-                        OutlinedButton(onClick = { BookkerIntegration.settings(this@MainActivity) }) {
-                            Text("Configurar acessibilidade")
-                        }
-                        TextButton(onClick = { refreshDevice() }) { Text("Atualizar diagnóstico") }
+        val details = following && activeRun != null || selectedEntry != null
+        BackHandler(details || area != Area.HOME) {
+            if (details) leaveDetails() else area = Area.HOME
+        }
+
+        Scaffold(
+            topBar = {
+                if (details) TopAppBar(
+                    title = { Text(if (selectedEntry != null) "Detalhes da execução" else "Acompanhamento") },
+                    navigationIcon = { TextButton(onClick = ::leaveDetails) { Text("Voltar") } },
+                )
+            },
+            bottomBar = {
+                if (!details) NavigationBar {
+                    Area.entries.forEach { item ->
+                        NavigationBarItem(
+                            selected = area == item,
+                            onClick = { area = item },
+                            icon = { AppIcon(item.icon) },
+                            label = { Text(item.title, style = MaterialTheme.typography.labelSmall) },
+                        )
                     }
-                    Button(onClick = {
-                        when {
-                            !validHours(config.start, config.end) ->
-                                note = "O horário limite deve ser posterior ao inicial."
-                            else -> {
-                                if (saved.bookker != config.bookker || (saved.enabled && !config.enabled)) {
-                                    if (run?.demo == false) execution.cancel()
+                }
+            },
+            snackbarHost = { SnackbarHost(snackbars) },
+        ) { padding ->
+            key(area, details) {
+                Column(
+                    Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    when {
+                        selectedEntry != null -> ExecutionDetails(selectedEntry, null, null,
+                            onCopy = { copySummary(selectedEntry); toast("Resumo copiado.") },
+                            onHome = { leaveDetails(); area = Area.HOME }, onCancel = {})
+                        following && activeRun != null -> {
+                            val entry = HistoryEntry.from(activeRun)
+                            ExecutionDetails(entry, activeRun, activeScenario.takeIf { activeRun.demo },
+                                onCopy = { copySummary(entry); toast("Resumo copiado.") },
+                                onHome = { leaveDetails(); area = Area.HOME }, onCancel = execution::cancel)
+                        }
+                        area == Area.HOME -> Dashboard(
+                            config = saved,
+                            demo = demo,
+                            online = online,
+                            permitted = permitted,
+                            today = today,
+                            running = running,
+                            latest = history.firstOrNull { it.demo == demo },
+                            legacy = if (demo) null else values.read("last")?.takeIf(String::isNotBlank),
+                            scenario = scenario,
+                            onScenario = { scenario = it },
+                            runNow = {
+                                if (!running) {
+                                    activeScenario = scenario
+                                    runNow(saved, demo, scenario)
                                 }
-                                store.save(config)
-                                saved = config
-                                note = "Configuração salva no dispositivo."
-                            }
-                        }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Salvar configuração") }
-                    if (note.isNotEmpty()) Text(note)
-
-                    HorizontalDivider()
-                    if (BookkerIntegration.available) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("Modo demonstração", Modifier.weight(1f))
-                        Switch(checked = demo, onCheckedChange = { useDemo = it })
+                                following = true
+                            },
+                            openLatest = { entry -> selectedKey = entry.key },
+                            openConfig = { area = Area.CONFIG },
+                        )
+                        area == Area.HISTORY -> HistoryScreen(history, demo, { selectedKey = it.key }, { clearHistory = true })
+                        area == Area.CONFIG -> Configuration(
+                            config, saved, useDemo, candidates, online, permitted,
+                            onChange = { config = it }, onDemo = { useDemo = it },
+                            onSettings = { BookkerIntegration.settings(this@MainActivity) },
+                            refresh = ::refreshDevice,
+                            onSave = {
+                                if (!validHours(config.start, config.end)) {
+                                    toast("O horário limite deve ser posterior ao horário inicial.")
+                                } else {
+                                    if (saved.bookker != config.bookker || (saved.enabled && !config.enabled)) {
+                                        if (run?.demo == false) execution.cancel()
+                                    }
+                                    store.save(config)
+                                    saved = config
+                                    toast("Configuração salva.")
+                                }
+                            },
+                        )
+                        else -> HelpScreen(demo)
                     }
-                    if (demo) {
-                        Text("Simulação local, sem abrir o Bookker.")
-                        Choice("Resultado simulado", demoResult.label,
-                            listOf(Status.EXISTING, Status.NOT_FOUND, Status.INDETERMINATE),
-                            { it.label }) { demoResult = it }
-                    }
-                    Button(onClick = {
-                        following = true
-                        runNow(saved, demo, demoResult)
-                    }, enabled = !running && (demo || saved.enabled), modifier = Modifier.fillMaxWidth()) {
-                        Text(if (demo) "Executar demonstração" else "Executar agora")
-                    }
-                    if (config != saved) Text("Salve as alterações antes de usá-las numa execução.")
-                    if (current != null) TextButton(onClick = { following = true }) { Text("Ver acompanhamento") }
-                    if (BookkerIntegration.available) Text("Última execução · $last")
-                    Text("Próxima execução · agendamento indisponível")
                 }
             }
         }
-    }
-
-    @Composable
-    private fun Tracking(run: Run) {
-        if (run.demo) Text("Modo demonstração", color = MaterialTheme.colorScheme.primary)
-        Text(run.status.label, style = MaterialTheme.typography.headlineSmall)
-        Text("Edifício · ${run.config.building.ifBlank { "Não configurado" }}")
-        Text("Data alvo · ${run.target.format(dateDisplay)}")
-        Text("Execução · ${run.at.format(dateTimeDisplay)}")
-        if (!run.status.terminal) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text("Etapas e resultado", style = MaterialTheme.typography.titleMedium)
-        run.steps.forEach { Text("• $it") }
-        if (!run.status.terminal) OutlinedButton(onClick = execution::cancel) { Text("Cancelar execução") }
-        if (run.status == Status.INDETERMINATE && !run.demo) {
-            Text("A tela não forneceu evidência suficiente. Confira a data manualmente em Minhas reservas.")
+        if (onboarding) WelcomeDialog(demo, ::closeOnboarding)
+        if (clearHistory) ConfirmDialog(
+            "Limpar histórico?", "Os registros de consultas e simulações serão apagados deste aparelho.",
+            "Limpar histórico", { clearHistory = false },
+        ) {
+            parkingApp.clearHistory()
+            clearHistory = false
+            toast("Histórico limpo.")
         }
     }
 
-    @Composable
-    private fun TimeButton(label: String, value: String, onPick: (String) -> Unit) {
-        OutlinedButton(onClick = {
-            val time = LocalTime.parse(value)
-            TimePickerDialog(this, { _, hour, minute ->
-                onPick(String.format(Locale.ROOT, "%02d:%02d", hour, minute))
-            }, time.hour, time.minute, true).show()
-        }) { Text("$label · $value") }
-    }
-}
-
-@Composable
-private fun <T> Choice(label: String, value: String, options: List<T>, display: (T) -> String, select: (T) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Column {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-        OutlinedButton(onClick = { expanded = true }, enabled = options.isNotEmpty()) { Text(value) }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { item ->
-                DropdownMenuItem(text = { Text(display(item)) }, onClick = {
-                    expanded = false
-                    select(item)
-                })
+    private fun copySummary(entry: HistoryEntry) {
+        val clip = ClipData.newPlainText("Resumo Parking Scheduler", entry.summary())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
             }
         }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
     }
 }

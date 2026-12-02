@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   debug:
@@ -27,27 +28,54 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon testBookkerDebugUnitTest testDemoDebugUnitTest assembleDebug
-      - name: Verify variant permissions
+      - run: ./gradlew --no-daemon testBookkerDebugUnitTest testDemoDebugUnitTest assembleDemoDebug compileBookkerDebugKotlin lintBookkerDebug lintDemoDebug
+      - name: Verify Demo package and signature
         run: |
-          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
-          demo="$( "$aapt" dump xmltree app/build/outputs/apk/demo/debug/app-demo-debug.apk AndroidManifest.xml )"
-          bookker="$( "$aapt" dump xmltree app/build/outputs/apk/bookker/debug/app-bookker-debug.apk AndroidManifest.xml )"
-          for entry in BookkerService BIND_ACCESSIBILITY_SERVICE AccessibilityService ACCESS_NETWORK_STATE; do
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=app/build/outputs/apk/demo/debug/app-demo-debug.apk
+          demo="$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)"
+          for entry in BookkerService BIND_ACCESSIBILITY_SERVICE AccessibilityService ACCESS_NETWORK_STATE 'E: queries'; do
             if [[ "$demo" == *"$entry"* ]]; then
               echo "Unexpected capability in Demo manifest: $entry" >&2
               exit 1
             fi
           done
-          [[ "$bookker" == *"android.permission.BIND_ACCESSIBILITY_SERVICE"* ]]
-          [[ "$bookker" == *"android.permission.ACCESS_NETWORK_STATE"* ]]
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/demo-badging.txt"
+          grep -F "name='br.com.parkingscheduler.demo' versionCode='3'" "$RUNNER_TEMP/demo-badging.txt"
+          "$tools/apksigner" verify --print-certs "$apk"
+          python3 - "$apk" <<'PYVERIFY'
+          import sys
+          import zipfile
+
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              assert "res/xml/bookker_service.xml" not in apk.namelist()
+              for name in apk.namelist():
+                  if name.endswith(".dex"):
+                      assert b"Lbr/com/parkingscheduler/BookkerService;" not in apk.read(name)
+          PYVERIFY
+      - name: Compare previous Demo signing certificate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          current=app/build/outputs/apk/demo/debug/app-demo-debug.apk
+          previous="$RUNNER_TEMP/previous-demo"
+          if gh run download 46882561760 --repo "$GITHUB_REPOSITORY" --name parking-scheduler-demo-debug --dir "$previous" > /dev/null 2>&1; then
+            current_cert="$("$signer" verify --print-certs "$current" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+            previous_cert="$("$signer" verify --print-certs "$previous/app-demo-debug.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+            [[ -n "$current_cert" && -n "$previous_cert" ]]
+            if [[ "$current_cert" == "$previous_cert" ]]; then
+              result="Demo update signature: MATCH"
+            else
+              result="Demo update signature: DIFFERENT (Android will reject an in-place update)"
+            fi
+          else
+            result="Demo update signature: UNVERIFIED (previous artifact unavailable)"
+          fi
+          echo "$result" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::$result"
       - uses: actions/upload-artifact@v4
         with:
-          name: parking-scheduler-demo-debug
+          name: parking-scheduler-demo-ui-ux-debug
           path: app/build/outputs/apk/demo/debug/app-demo-debug.apk
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: parking-scheduler-debug
-          path: app/build/outputs/apk/bookker/debug/app-bookker-debug.apk
           if-no-files-found: error
