@@ -71,3 +71,7 @@ Baseada na revisão final do PR #4. O motor de reserva utiliza o contrato `Reser
 2. Na Dev, salve um edifício fictício. Execute **Reserva criada e validada** e acompanhe a consulta final. Repita o cenário na mesma sessão e confira que a reserva existente encerra a nova execução.
 3. Execute **Mensagem de sucesso sem reserva na lista**. Confira que não há confirmação. Em nova execução, verifique a etapa de reconciliação anterior a qualquer novo envio.
 4. Teste a divergência de data ou edifício e cancele uma execução antes do envio. Confirme as etapas não concluídas e o resultado no histórico. A validação física desta fase está pendente.
+
+### Verificação no Cloud
+
+A compilação da Demo release e Dev e do código Bookker foi concluída. Os 76 testes JVM das duas variantes principais passaram (40 Bookker e 36 Demo), assim como os 3 testes Python. O lint das duas variantes principais passou sem erros. O APK Dev compilado foi verificado com a assinatura debug e com o ID isolado. A inspeção do manifesto e do DEX confirmou a ausência do AccessibilityService e das permissões de rede e visibilidade de apps usadas pela integração real.
