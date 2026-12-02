@@ -20,6 +20,8 @@ android {
         create("demo") {
             dimension = "capability"
             applicationIdSuffix = ".demo"
+            versionCode = 3
+            versionName = "0.1.5"
         }
     }
     buildFeatures { compose = true }

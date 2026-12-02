@@ -4,9 +4,13 @@ Aplicativo Android em português brasileiro para consultar reservas de estaciona
 
 ## Instalação pelo celular
 
-1. Abra [GitHub Actions](https://github.com/rbenites93/parking-scheduler/actions/workflows/android.yml), selecione uma execução verde e baixe **parking-scheduler-demo-debug** em **Artifacts**.
+1. Abra [GitHub Actions](https://github.com/rbenites93/parking-scheduler/actions/workflows/android.yml), selecione uma execução verde e baixe **parking-scheduler-demo-ui-ux-debug** em **Artifacts**.
 2. Extraia o ZIP e abra `app-demo-debug.apk`. Mantenha o Play Protect ativo. Caso o dispositivo bloqueie a instalação, use um canal aprovado conforme a [orientação de distribuição](docs/PLAY_PROTECT.md).
-3. Abra **Parking Scheduler Demo**. Teste as três respostas simuladas e salve suas preferências localmente.
+3. Abra **Parking Scheduler Demo**. Em **Configuração**, salve o edifício e os horários. Na página **Início**, escolha um cenário e toque em **Executar agora**. O **Histórico** mostra os detalhes e permite copiar o resumo.
+
+A Demo 0.1.5 mantém o ID `br.com.parkingscheduler.demo` e as preferências da edição anterior se o Android aceitar a atualização. Consulte o resultado **Demo update signature** no resumo do GitHub Actions. Com certificados diferentes, a atualização por cima não é possível. Mantenha sua versão instalada se quiser preservar as preferências. Desinstalar apaga os dados locais, inclusive o histórico.
+
+A Fase 1.5 publica apenas o APK Demo. O aplicativo mostra a próxima data alvo calculada e informa que o agendamento automático ainda está indisponível.
 
 Com a variante **Bookker** instalada por um canal aprovado, siga os passos abaixo para validar a integração.
 
@@ -23,10 +27,10 @@ Requisitos do build: JDK 17 ou 21, Android SDK Platform 35 e Build Tools 35.0.0.
 
 ```sh
 sdkmanager "platforms;android-35" "build-tools;35.0.0"
-./gradlew testBookkerDebugUnitTest testDemoDebugUnitTest assembleDebug
+./gradlew testBookkerDebugUnitTest testDemoDebugUnitTest assembleDemoDebug compileBookkerDebugKotlin lintBookkerDebug lintDemoDebug
 ```
 
-Os APKs ficam em `app/build/outputs/apk/demo/debug/app-demo-debug.apk` e `app/build/outputs/apk/bookker/debug/app-bookker-debug.apk`. A pipeline também pode ser executada manualmente na aba Actions quando o workflow estiver disponível na branch padrão.
+O APK Demo fica em `app/build/outputs/apk/demo/debug/app-demo-debug.apk`. A pipeline também pode ser executada manualmente na aba Actions quando o workflow estiver disponível na branch padrão.
 
 - [Requisitos e limites](docs/REQUIREMENTS.md)
 - [Progresso e roteiro de validação](docs/PROGRESS.md)

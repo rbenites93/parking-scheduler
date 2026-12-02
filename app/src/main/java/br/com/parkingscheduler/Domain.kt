@@ -25,7 +25,7 @@ data class Config(
 ) {
     fun addBuilding(name: String): Config {
         val cleaned = name.trim()
-        if (cleaned.isBlank() || buildings.any { it.equals(cleaned, ignoreCase = true) }) return this
+        if (cleaned.isBlank() || cleaned.lines().size != 1 || buildings.any { it.equals(cleaned, ignoreCase = true) }) return this
         return copy(buildings = buildings + cleaned, building = cleaned)
     }
 
@@ -83,6 +83,8 @@ enum class Status(val label: String, val terminal: Boolean = false) {
     NO_PERMISSION("Permissão indisponível", true),
     DATE_UNAVAILABLE("Data não liberada", true),
     NO_SPOTS("Sem vagas", true),
+    CONFIRMATION_FAILED("Falha na confirmação", true),
+    DEVICE_LOCKED("Dispositivo bloqueado", true),
     CANCELLED("Execução cancelada", true),
     ERROR("Erro", true),
 }
