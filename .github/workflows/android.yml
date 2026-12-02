@@ -27,9 +27,27 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - run: ./gradlew --no-daemon testBookkerDebugUnitTest testDemoDebugUnitTest assembleDebug
+      - name: Verify variant permissions
+        run: |
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          demo="$( "$aapt" dump xmltree app/build/outputs/apk/demo/debug/app-demo-debug.apk AndroidManifest.xml )"
+          bookker="$( "$aapt" dump xmltree app/build/outputs/apk/bookker/debug/app-bookker-debug.apk AndroidManifest.xml )"
+          for entry in BookkerService BIND_ACCESSIBILITY_SERVICE AccessibilityService ACCESS_NETWORK_STATE; do
+            if [[ "$demo" == *"$entry"* ]]; then
+              echo "Unexpected capability in Demo manifest: $entry" >&2
+              exit 1
+            fi
+          done
+          [[ "$bookker" == *"android.permission.BIND_ACCESSIBILITY_SERVICE"* ]]
+          [[ "$bookker" == *"android.permission.ACCESS_NETWORK_STATE"* ]]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parking-scheduler-demo-debug
+          path: app/build/outputs/apk/demo/debug/app-demo-debug.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: parking-scheduler-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/bookker/debug/app-bookker-debug.apk
           if-no-files-found: error

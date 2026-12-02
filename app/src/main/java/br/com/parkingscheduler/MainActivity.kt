@@ -1,10 +1,7 @@
 package br.com.parkingscheduler
 
-import android.app.KeyguardManager
 import android.app.TimePickerDialog
-import android.content.Intent
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -80,14 +77,15 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshDevice() {
         online = hasInternet(this)
-        permitted = BookkerService.connected != null
+        permitted = BookkerIntegration.connected()
         candidates = bookkerApps(this)
     }
 
     private fun runNow(config: Config, demo: Boolean, demoResult: Status) {
-        val run = execution.start(config, LocalDateTime.now(), demo) ?: return
+        val simulation = demo || !BookkerIntegration.available
+        val run = execution.start(config, LocalDateTime.now(), simulation) ?: return
         execution.update(run.id, Status.CHECKING_INTERNET)
-        if (demo) {
+        if (simulation) {
             demoScope.launch {
                 delay(550)
                 if (!execution.update(run.id, Status.OPENING, "Abertura simulada")) return@launch
@@ -98,31 +96,7 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        refreshDevice()
-        val service = BookkerService.connected
-        val failure = prerequisiteFailure(online, service != null)
-        if (failure != null) {
-            execution.update(run.id, failure)
-            return
-        }
-        val launch = candidates.firstOrNull { it.packageName == config.bookker }
-            ?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
-        if (launch == null) {
-            execution.update(run.id, Status.ERROR, "Confirme o Bookker instalado em Configuração")
-            return
-        }
-        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            execution.update(run.id, Status.ERROR, "Desbloqueie a tela antes de executar")
-            return
-        }
-        execution.update(run.id, Status.OPENING)
-        runCatching {
-            startActivity(launch)
-            execution.update(run.id, Status.QUERYING)
-            checkNotNull(service).begin(run)
-        }.onFailure {
-            execution.update(run.id, Status.ERROR, "Não foi possível iniciar a consulta ao Bookker")
-        }
+        BookkerIntegration.start(this, run)
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -131,7 +105,8 @@ class MainActivity : ComponentActivity() {
         var config by remember { mutableStateOf(store.load()) }
         var saved by remember { mutableStateOf(config) }
         var following by rememberSaveable { mutableStateOf(false) }
-        var demo by rememberSaveable { mutableStateOf(false) }
+        var useDemo by rememberSaveable { mutableStateOf(false) }
+        val demo = useDemo || !BookkerIntegration.available
         var demoResult by rememberSaveable { mutableStateOf(Status.EXISTING) }
         var note by remember { mutableStateOf("") }
         val run by execution.state.collectAsState()
@@ -140,7 +115,7 @@ class MainActivity : ComponentActivity() {
 
         Scaffold(topBar = {
             TopAppBar(
-                title = { Text(if (following) "Acompanhamento" else "Parking Scheduler") },
+                title = { Text(if (following) "Acompanhamento" else if (BookkerIntegration.available) "Parking Scheduler" else "Parking Scheduler Demo") },
                 navigationIcon = {
                     if (following) TextButton(onClick = { following = false }) { Text("Voltar") }
                 },
@@ -158,9 +133,9 @@ class MainActivity : ComponentActivity() {
                     Card {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Consulta de estacionamento", style = MaterialTheme.typography.titleLarge)
-                            Text("Fase 1 · consulta manual no Bookker")
+                            Text(if (BookkerIntegration.available) "Fase 1 · consulta manual no Bookker" else "Demonstração · consultas simuladas")
                             Text("A criação de reservas e o agendamento automático estarão disponíveis em fases futuras.")
-                            Text("Consulta real ${if (saved.enabled) "ativada" else "desativada"}")
+                            if (BookkerIntegration.available) Text("Consulta real ${if (saved.enabled) "ativada" else "desativada"}")
                         }
                     }
 
@@ -190,26 +165,32 @@ class MainActivity : ComponentActivity() {
                         TimeButton("Limite", config.end) { config = config.copy(end = it) }
                     }
                     Text("Segunda a sexta-feira · antecedência fixa de 14 dias")
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("Ativar consulta real", Modifier.weight(1f))
-                        Switch(checked = config.enabled, onCheckedChange = { config = config.copy(enabled = it) })
-                    }
+                    if (BookkerIntegration.available) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text("Ativar consulta real", Modifier.weight(1f))
+                            Switch(checked = config.enabled, onCheckedChange = { config = config.copy(enabled = it) })
+                        }
 
-                    Text("Bookker e permissões", style = MaterialTheme.typography.titleMedium)
-                    Choice("Aplicativo Bookker", config.bookker.ifBlank { "Confirmar aplicativo instalado" },
-                        candidates, { "${it.label} · ${it.packageName}" }) { config = config.copy(bookker = it.packageName) }
-                    if (candidates.isEmpty()) Text("Nenhum aplicativo com nome Bookker está visível neste perfil Android.")
-                    Text(if (online) "Internet disponível" else "Internet indisponível")
-                    Text(if (permitted) "Serviço de acessibilidade conectado" else "Serviço de acessibilidade indisponível")
-                    OutlinedButton(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
-                        Text("Configurar acessibilidade")
+                        Text("Bookker e permissões", style = MaterialTheme.typography.titleMedium)
+                        Text("Durante a consulta manual, o serviço lê a tela e toca apenas nos controles de consulta do Bookker que você confirmar. As informações da tela ficam no aparelho. Para autorizar, escolha o app e salve com a consulta real ativada.")
+                        Choice("Aplicativo Bookker", config.bookker.ifBlank { "Confirmar aplicativo instalado" },
+                            candidates, { "${it.label} · ${it.packageName}" }) { config = config.copy(bookker = it.packageName) }
+                        if (candidates.isEmpty()) Text("Nenhum aplicativo com nome Bookker está visível neste perfil Android.")
+                        Text(if (online) "Internet disponível" else "Internet indisponível")
+                        Text(if (permitted) "Serviço de acessibilidade conectado" else "Serviço de acessibilidade indisponível")
+                        OutlinedButton(onClick = { BookkerIntegration.settings(this@MainActivity) }) {
+                            Text("Configurar acessibilidade")
+                        }
+                        TextButton(onClick = { refreshDevice() }) { Text("Atualizar diagnóstico") }
                     }
-                    TextButton(onClick = { refreshDevice() }) { Text("Atualizar diagnóstico") }
                     Button(onClick = {
                         when {
                             !validHours(config.start, config.end) ->
                                 note = "O horário limite deve ser posterior ao inicial."
                             else -> {
+                                if (saved.bookker != config.bookker || (saved.enabled && !config.enabled)) {
+                                    if (run?.demo == false) execution.cancel()
+                                }
                                 store.save(config)
                                 saved = config
                                 note = "Configuração salva no dispositivo."
@@ -219,9 +200,9 @@ class MainActivity : ComponentActivity() {
                     if (note.isNotEmpty()) Text(note)
 
                     HorizontalDivider()
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    if (BookkerIntegration.available) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text("Modo demonstração", Modifier.weight(1f))
-                        Switch(checked = demo, onCheckedChange = { demo = it })
+                        Switch(checked = demo, onCheckedChange = { useDemo = it })
                     }
                     if (demo) {
                         Text("Simulação local, sem abrir o Bookker.")
@@ -237,7 +218,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (config != saved) Text("Salve as alterações antes de usá-las numa execução.")
                     if (current != null) TextButton(onClick = { following = true }) { Text("Ver acompanhamento") }
-                    Text("Última execução · $last")
+                    if (BookkerIntegration.available) Text("Última execução · $last")
                     Text("Próxima execução · agendamento indisponível")
                 }
             }

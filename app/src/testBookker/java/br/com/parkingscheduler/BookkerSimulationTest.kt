@@ -2,12 +2,24 @@ package br.com.parkingscheduler
 
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BookkerSimulationTest {
     private val target = LocalDate.parse("2026-12-16")
     private val emptyScreen = ReservationsScreen(true, true, false, listOf(EMPTY_MESSAGE), emptyList())
     private val parking = ReservationRow(listOf("Estacionamento", "16/12/2026"))
+
+    @Test fun limitsConsultationToCurrentSavedAuthorization() {
+        val own = "test.scheduler"
+        assertTrue(isAuthorizedPackage("test.bookker", "test.bookker", true, own))
+        assertFalse(isAuthorizedPackage("test.bookker", "test.other", true, own))
+        assertFalse(isAuthorizedPackage("test.bookker", "test.bookker", false, own))
+        assertFalse(isAuthorizedPackage("test.bookker", null, true, own))
+        assertFalse(isAuthorizedPackage("", "", true, own))
+        assertFalse(isAuthorizedPackage(own, own, true, own))
+    }
 
     @Test fun followsOnlyKnownReservationNavigation() {
         fun labels(vararg values: String) = values.map(::normalized).toSet()

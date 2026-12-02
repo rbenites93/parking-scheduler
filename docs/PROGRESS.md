@@ -22,3 +22,11 @@
 6. Se houver falha, registre apenas a etapa exibida, o resultado esperado e se o perfil corporativo permite o serviço. Preserve nomes de edifícios, placas, datas de reservas reais, imagens internas e credenciais.
 
 O acesso ao Bookker real e a compatibilidade com perfis corporativos aguardam teste físico. Nenhuma validação em tela bloqueada foi feita.
+
+## Validação do bloqueio no Samsung
+
+O APK debug da Fase 1 foi baixado pelo usuário e bloqueado durante a instalação. A variante Demo separa a validação da interface da validação real do Bookker. Consulte a [análise de permissões, assinatura e distribuição](PLAY_PROTECT.md).
+
+- Build Cloud das duas variantes concluído, com lint e 20 testes aprovados (12 na Bookker e 8 na Demo).
+- A assinatura debug v2 e o target SDK 35 foram conferidos nos APKs locais. O manifesto e o DEX da Demo foram verificados sem o serviço. O primeiro [build de CI com as duas variantes](https://github.com/rbenites93/parking-scheduler/actions/runs/46882561760) publicou os artefatos.
+- `bundleBookkerRelease` gerou um AAB sem assinatura. A submissão ao Play Console e a instalação da Demo no Samsung ainda não foram realizadas.

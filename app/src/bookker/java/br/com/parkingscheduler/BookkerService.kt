@@ -13,6 +13,7 @@ class BookkerService : AccessibilityService() {
             private set
     }
 
+    private val preferences by lazy { Preferences(this) }
     private val handler = Handler(Looper.getMainLooper())
     private var run: Run? = null
     private var step = LookupStep.OPEN_RESERVATIONS
@@ -26,13 +27,28 @@ class BookkerService : AccessibilityService() {
     private val tick = Runnable { inspect() }
 
     override fun onServiceConnected() {
+        configureEvents()
         connected = this
     }
 
-    internal fun begin(request: Run) {
+    private fun configureEvents(pkg: String = packageName, enabled: Boolean = false) {
+        serviceInfo = serviceInfo.apply {
+            packageNames = arrayOf(pkg)
+            eventTypes = if (enabled) {
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SELECTED
+            } else 0
+        }
+    }
+
+    private fun authorized(request: Run): Boolean =
+        isAuthorizedPackage(request.config.bookker, preferences.read("bookker"),
+            preferences.read("enabled") == "true", packageName) && execution.active(request.id)
+
+    internal fun begin(request: Run): Boolean {
+        if (!authorized(request) || isLocked(this)) return false
         handler.removeCallbacks(tick)
-        // Only receive events from the app explicitly confirmed by the user.
-        serviceInfo = serviceInfo.apply { packageNames = arrayOf(request.config.bookker) }
+        configureEvents(request.config.bookker, enabled = true)
         run = request
         step = LookupStep.OPEN_RESERVATIONS
         observedBookker = false
@@ -42,6 +58,7 @@ class BookkerService : AccessibilityService() {
         deadline = SystemClock.uptimeMillis() + 30_000
         settleUntil = 0
         handler.post(tick)
+        return true
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -70,13 +87,17 @@ class BookkerService : AccessibilityService() {
     private fun clearRun() {
         run = null
         handler.removeCallbacks(tick)
-        serviceInfo = serviceInfo.apply { packageNames = arrayOf(packageName) }
+        configureEvents()
     }
 
     private fun inspect() {
         val request = run ?: return
         if (!execution.active(request.id)) {
             clearRun()
+            return
+        }
+        if (!authorized(request) || isLocked(this)) {
+            stop(Status.CANCELLED, "Consulta interrompida · autorização revogada ou tela bloqueada")
             return
         }
         if (!hasInternet(this)) {
@@ -136,7 +157,7 @@ class BookkerService : AccessibilityService() {
         when (val action = lookupAction(step, keys)) {
             LookupAction.Wait -> candidate = null
             is LookupAction.Advance -> advance(request, action.next, now)
-            is LookupAction.Click -> if (click(nodes, action.label, request.config.bookker)) {
+            is LookupAction.Click -> if (click(nodes, action.label, request, root.windowId)) {
                 advance(request, action.next, now)
             }
             LookupAction.Read -> {
@@ -162,7 +183,11 @@ class BookkerService : AccessibilityService() {
 
     private data class Node(val info: AccessibilityNodeInfo, val parent: Int)
 
-    private fun click(nodes: List<Node>, label: String, pkg: String): Boolean {
+    private fun click(nodes: List<Node>, label: String, request: Run, windowId: Int): Boolean {
+        val pkg = request.config.bookker
+        if (!authorized(request) || isLocked(this)) return false
+        val active = rootInActiveWindow ?: return false
+        if (active.packageName?.toString() != pkg || active.windowId != windowId) return false
         val key = normalized(label)
         val targets = nodes.indices.filter { index -> nodes[index].info.labels().any { normalized(it) == key } }
             .mapNotNull { index ->
@@ -189,7 +214,7 @@ class BookkerService : AccessibilityService() {
         val nodes = mutableListOf<Node>()
         var incomplete = false
         fun visit(node: AccessibilityNodeInfo, parent: Int, depth: Int) {
-            if (!node.isVisibleToUser || node.packageName != root.packageName) return
+            if (node.packageName != root.packageName || !node.isVisibleToUser) return
             if (depth > 40 || nodes.size >= 1200) {
                 incomplete = true
                 return
