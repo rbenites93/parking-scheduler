@@ -41,9 +41,10 @@ def tool(name, *args):
     return subprocess.check_output([str(folder / name), *map(str, args)], text=True)
 
 
-def inspect(apk, name, code, commit, build_date):
+def inspect(apk, name, code, commit, build_date, development=False):
     badge = tool("aapt", "dump", "badging", apk)
-    expected = f"package: name='br.com.parkingscheduler.demo' versionCode='{code}' versionName='{name}'"
+    package = "br.com.parkingscheduler.demo.dev" if development else "br.com.parkingscheduler.demo"
+    expected = f"package: name='{package}' versionCode='{code}' versionName='{name}'"
     if not badge.startswith(expected + " "):
         raise ValueError("Unexpected APK variant or version")
     manifest = tool("aapt", "dump", "xmltree", apk, "AndroidManifest.xml")
@@ -86,6 +87,7 @@ def main():
     parser.add_argument("operation", choices=["inspect", "guard"])
     parser.add_argument("--apk", type=Path)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--development", action="store_true")
     args = parser.parse_args()
     name, code = read_version(Path("distribution/demo.properties"))
     commit = os.environ["GITHUB_SHA"]
@@ -97,7 +99,9 @@ def main():
                       [line.split("\t", 3) for line in tags.splitlines()])
         return
     date = os.environ["PARKING_BUILD_UTC"]
-    inspect(args.apk, name, code, commit, date)
+    if args.development and args.report:
+        parser.error("Development APKs cannot produce a distribution report")
+    inspect(args.apk, name, code, commit, date, args.development)
     if args.report:
         certificate = os.environ["DEMO_SIGNING_CERT_SHA256"].lower()
         checks = tool("apksigner", "verify", "--verbose", "--print-certs", args.apk)

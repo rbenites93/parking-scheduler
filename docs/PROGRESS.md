@@ -60,3 +60,18 @@ O artifact da Demo 0.1.5 contém apenas o APK. A chave debug do runner não fico
 - A verificação Cloud aprovou 38 testes JVM (21 Bookker e 17 Demo) e 3 testes Python, compilou Bookker e Demo release e concluiu lint sem erros.
 - Dois APKs locais com códigos 4 e 5 foram assinados com uma chave descartável. As verificações confirmaram o mesmo applicationId e certificado, hashes diferentes e rejeição de uma impressão digital incorreta. Esses APKs e a chave descartável não foram distribuídos.
 - O [GitHub Actions do PR](https://github.com/rbenites93/parking-scheduler/actions/runs/46895450365) aprovou a verificação de pacote e build usando checkout, setup-java e setup-gradle v5. O job de distribuição depende de provisionamento e acionamento em main. A atualização física permanece pendente.
+
+## Fase 2A
+
+Baseada na revisão final do PR #4. O motor de reserva utiliza o contrato `ReservationPort` com o simulador fictício. A consulta real, o AccessibilityService, a assinatura permanente e a referência do APK Bookker submetido ao Google foram preservados. O APK Dev usa outro ID e pode coexistir com a Demo instalada.
+
+### Roteiro de validação no Samsung
+
+1. Baixe o artifact `parking-scheduler-demo-phase-2a-development` do Actions do PR. Extraia o APK e instale **Parking Scheduler Demo Dev** com o Play Protect ativo.
+2. Na Dev, salve um edifício fictício. Execute **Reserva criada e validada** e acompanhe a consulta final. Repita o cenário na mesma sessão e confira que a reserva existente encerra a nova execução.
+3. Execute **Mensagem de sucesso sem reserva na lista**. Confira que não há confirmação. Em nova execução, verifique a etapa de reconciliação anterior a qualquer novo envio.
+4. Teste a divergência de data ou edifício e cancele uma execução antes do envio. Confirme as etapas não concluídas e o resultado no histórico. A validação física desta fase está pendente.
+
+### Verificação no Cloud
+
+A compilação da Demo release e Dev e do código Bookker foi concluída. Os 76 testes JVM das duas variantes principais passaram (40 Bookker e 36 Demo), assim como os 3 testes Python. O lint das duas variantes principais passou sem erros. O APK Dev compilado foi verificado com a assinatura debug e com o ID isolado. A inspeção do manifesto e do DEX confirmou a ausência do AccessibilityService e das permissões de rede e visibilidade de apps usadas pela integração real.

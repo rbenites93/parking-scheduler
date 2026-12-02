@@ -64,13 +64,12 @@ class MainActivity : ComponentActivity() {
 
     private fun runNow(config: Config, demo: Boolean, scenario: DemoScenario) {
         val simulation = demo || !BookkerIntegration.available
-        val run = execution.start(config, LocalDateTime.now(), simulation) ?: return
+        val run = execution.start(config, if (simulation) reservationNow() else LocalDateTime.now(), simulation) ?: return
         if (simulation) {
+            val port = parkingApp.simulator(scenario, run.at.toLocalDate(), config.building)
+            val journal = parkingApp.demoJournal
             demoScope.launch {
-                repeat(scenario.states.size) {
-                    delay(if (it == 0) 400 else 800)
-                    if (!execution.advanceSimulation(run.id, scenario)) return@launch
-                }
+                execution.simulate(run, port, journal) { delay(300) }
             }
         } else {
             execution.update(run.id, Status.CHECKING_INTERNET)
@@ -87,8 +86,7 @@ class MainActivity : ComponentActivity() {
         var following by rememberSaveable { mutableStateOf(false) }
         var onboarding by rememberSaveable { mutableStateOf(values.read("onboarding_seen") != "true") }
         var useDemo by rememberSaveable { mutableStateOf(false) }
-        var scenario by rememberSaveable { mutableStateOf(DemoScenario.EXISTING) }
-        var activeScenario by rememberSaveable { mutableStateOf(DemoScenario.EXISTING) }
+        var scenario by rememberSaveable { mutableStateOf(DemoScenario.CONFIRMED) }
         var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
         var clearHistory by rememberSaveable { mutableStateOf(false) }
         val history by parkingApp.history.collectAsState()
@@ -99,11 +97,11 @@ class MainActivity : ComponentActivity() {
         val demo = useDemo || !BookkerIntegration.available
         val snackbars = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
-        var today by remember { mutableStateOf(java.time.LocalDate.now()) }
+        var today by remember(demo) { mutableStateOf(if (demo) reservationNow().toLocalDate() else java.time.LocalDate.now()) }
 
-        LaunchedEffect(Unit) {
+        LaunchedEffect(demo) {
             while (true) {
-                today = java.time.LocalDate.now()
+                today = if (demo) reservationNow().toLocalDate() else java.time.LocalDate.now()
                 delay(15_000)
             }
         }
@@ -153,12 +151,12 @@ class MainActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     when {
-                        selectedEntry != null -> ExecutionDetails(selectedEntry, null, null,
+                        selectedEntry != null -> ExecutionDetails(selectedEntry, null,
                             onCopy = { copySummary(selectedEntry); toast("Resumo copiado.") },
                             onHome = { leaveDetails(); area = Area.HOME }, onCancel = {})
                         following && activeRun != null -> {
                             val entry = HistoryEntry.from(activeRun)
-                            ExecutionDetails(entry, activeRun, activeScenario.takeIf { activeRun.demo },
+                            ExecutionDetails(entry, activeRun,
                                 onCopy = { copySummary(entry); toast("Resumo copiado.") },
                                 onHome = { leaveDetails(); area = Area.HOME }, onCancel = execution::cancel)
                         }
@@ -175,7 +173,6 @@ class MainActivity : ComponentActivity() {
                             onScenario = { scenario = it },
                             runNow = {
                                 if (!running) {
-                                    activeScenario = scenario
                                     runNow(saved, demo, scenario)
                                 }
                                 following = true

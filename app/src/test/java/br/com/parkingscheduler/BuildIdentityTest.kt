@@ -10,7 +10,8 @@ class BuildIdentityTest {
         assertTrue(BuildConfig.VERSION_NAME.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")))
         when (BuildConfig.FLAVOR) {
             "demo" -> {
-                assertEquals("br.com.parkingscheduler.demo", BuildConfig.APPLICATION_ID)
+                val suffix = if (BuildConfig.BUILD_TYPE == "dev") ".dev" else ""
+                assertEquals("br.com.parkingscheduler.demo$suffix", BuildConfig.APPLICATION_ID)
                 assertTrue(BuildConfig.VERSION_CODE > 3)
             }
             "bookker" -> assertEquals("br.com.parkingscheduler", BuildConfig.APPLICATION_ID)
