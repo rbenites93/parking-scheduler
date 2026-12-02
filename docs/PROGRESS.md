@@ -56,3 +56,7 @@ O usuário relata que o Bookker foi bloqueado pelo Play Protect, que o VirusTota
 O usuário confirmou a instalação física da Demo 0.1.5 no Samsung. Esta fase acrescenta versão e procedência na Ajuda, assinatura release exclusiva da Demo e distribuição manual protegida. O APK Bookker original em revisão continua referenciado pelo SHA-256 registrado na Fase 1.5.
 
 O artifact da Demo 0.1.5 contém apenas o APK. A chave debug do runner não ficou disponível para migração. A integração GitHub respondeu HTTP 403 à consulta da chave pública para Actions Secrets e à criação do ambiente de assinatura. O provisionamento depende de um administrador com acesso a [Settings → Environments](https://github.com/rbenites93/parking-scheduler/settings/environments).
+
+- A verificação Cloud aprovou 38 testes JVM (21 Bookker e 17 Demo) e 3 testes Python, compilou Bookker e Demo release e concluiu lint sem erros.
+- Dois APKs locais com códigos 4 e 5 foram assinados com uma chave descartável. As verificações confirmaram o mesmo applicationId e certificado, hashes diferentes e rejeição de uma impressão digital incorreta. Esses APKs e a chave descartável não foram distribuídos.
+- O [GitHub Actions do PR](https://github.com/rbenites93/parking-scheduler/actions/runs/46895450365) aprovou a verificação de pacote e build usando checkout, setup-java e setup-gradle v5. O job de distribuição depende de provisionamento e acionamento em main. A atualização física permanece pendente.
